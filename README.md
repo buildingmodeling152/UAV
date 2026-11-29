@@ -24,9 +24,10 @@ On Linux or macOS, use `.venv/bin/python` instead of `.venv\Scripts\python.exe`.
 
 ## Run
 
-Place a LAS file named `yunzailou.las` in `example/input/`, then run:
+Create the input directory, place a LAS file named `yunzailou.las` there, then run:
 
 ```powershell
+New-Item -ItemType Directory -Force example\input
 .\.venv\Scripts\python.exe example\building_reconstruction.py --input example\input\yunzailou.las --workers 1
 ```
 
