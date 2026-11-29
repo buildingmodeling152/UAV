@@ -1,0 +1,51 @@
+{
+  "method_level": 4,
+  "building_type": "LargeOffice",
+  "climate_zone": "GBCZ-3B",
+  "template": "GB50189-2005",
+  "stories": [
+    {
+      "name": "L1",
+      "elevation": 0.0,
+      "story_height": 4.5,
+      "zone_systems": {
+        "name": "L1-VRF",
+        "split_type": "VRF",
+        "target_space_type": [
+          "Open_office",
+          "Conference"
+        ]
+      },
+      "spaces": [
+        {
+          "name": "Office",
+          "space_type": "Open_office",
+          "coordinates": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              10.0,
+              0.0
+            ],
+            [
+              10.0,
+              10.0
+            ],
+            [
+              0.0,
+              10.0
+            ]
+          ],
+          "wwr_lists": [
+            0.3,
+            0.3,
+            0.3,
+            0.3
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "yunzailou": {
+    "las_name": "yunzailou.las",
+    "method_level": 4,
+    "building_type": "SmallOffice",
+    "climate_zone": "GBCZ-3B",
+    "template": "GB50189-pre2005",
+    "story_number": 6,
+    "zoning": true
+  }
+}

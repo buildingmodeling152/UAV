@@ -1,0 +1,76 @@
+{
+  "method_level": 4,
+  "building_type": "SmallOffice",
+  "climate_zone": "GBCZ-3B",
+  "template": "GB50189-pre2005",
+  "stories": [
+    {
+      "name": "S1",
+      "space_type": "Office",
+      "elevation": 0,
+      "story_height": 4,
+      "coordinates": [
+        [
+          [
+            0.0,
+            0.0
+          ],
+          [
+            10.0,
+            0.0
+          ],
+          [
+            10.0,
+            10.0
+          ],
+          [
+            0.0,
+            10.0
+          ],
+          [
+            0.0,
+            0.0
+          ]
+        ]
+      ],
+      "zone_systems": {
+        "split_type": "Residential Minisplit Heat Pumps",
+        "operation_schedule": "OfficeSmall HVACOperationSchd",
+        "cooling_type": "Single Speed DX AC",
+        "heating_type": "Single Speed DX",
+        "space_names": [
+          "Z1"
+        ]
+      },
+      "spaces": [
+        {
+          "name": "Z1",
+          "coordinates": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              10.0,
+              0.0
+            ],
+            [
+              10.0,
+              10.0
+            ],
+            [
+              0.0,
+              10.0
+            ]
+          ],
+          "wwr_lists": [
+            0.3,
+            0.3,
+            0.3,
+            0.3
+          ]
+        }
+      ]
+    }
+  ]
+}
