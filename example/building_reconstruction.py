@@ -6,6 +6,7 @@ import multiprocessing
 import os
 from pathlib import Path
 import sys
+from time import perf_counter
 import traceback
 
 CURRENT_DIR = Path(__file__).resolve().parent
@@ -20,6 +21,7 @@ def positive_int(value):
 
 
 def process_las(input_las, output_dir, refresh_geometry=False):
+    started_at = perf_counter()
     for name in ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS',
                  'NUMEXPR_NUM_THREADS', 'VECLIB_MAXIMUM_THREADS', 'BLIS_NUM_THREADS'):
         os.environ[name] = '1'
@@ -82,6 +84,8 @@ def process_las(input_las, output_dir, refresh_geometry=False):
                     from src.generate_building_json import prepare_building_json
                     prepare_building_json(information)
                 print('处理完成。')
+                elapsed_seconds = perf_counter() - started_at
+                print(f'总体运行时间：{elapsed_seconds:.2f} 秒')
             except Exception:
                 traceback.print_exc()
                 raise

@@ -1,4 +1,4 @@
-# UAV Point Cloud Building Reconstruction
+# UAV Point Cloud Building Massing Reconstruction
 
 This repository reconstructs building massing from UAV photogrammetric LAS point clouds. It produces story-level LAS shells and a JSON description suitable for downstream building energy model generation. It does not run an energy or photovoltaic simulation.
 
