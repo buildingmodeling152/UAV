@@ -27,7 +27,7 @@ def sort_xyz_lexicographically(xyz: np.ndarray) -> np.ndarray:
 
     xyz = np.asarray(xyz, dtype=np.float64)
     if xyz.ndim != 2 or xyz.shape[1] != 3:
-        raise ValueError(f"xyz 必须是 N x 3 数组，当前形状为：{xyz.shape}")
+        raise ValueError(f'xyz must be an N x 3 array. Got shape {xyz.shape}.')
     if xyz.shape[0] <= 1:
         return xyz.copy()
     return xyz[np.lexsort((xyz[:, 2], xyz[:, 1], xyz[:, 0]))].copy()
@@ -78,7 +78,7 @@ def estimate_ground_height_ransac_plane(pcd: o3d.geometry.PointCloud) -> Tuple[f
 
     pts = np.asarray(pcd.points, dtype=np.float64)
     if pts.shape[0] < 200:
-        raise RuntimeError("输入点云点数过少，无法估计地面。")
+        raise RuntimeError('The input point cloud contains too few points to estimate the ground plane.')
 
     z = pts[:, 2]
     candidate_percentile = 5.0
@@ -98,7 +98,7 @@ def estimate_ground_height_ransac_plane(pcd: o3d.geometry.PointCloud) -> Tuple[f
         z_keep = float(np.percentile(z, min(20.0, percentile + 5.0)))
         candidate_indices = np.where(z <= z_keep)[0]
     if candidate_indices.size < 200:
-        raise RuntimeError("地面候选点过少，请增大 candidate_percentile 或 candidate_margin。")
+        raise RuntimeError('Too few ground candidate points. Increase candidate_percentile or candidate_margin.')
 
     candidate_pcd = pcd.select_by_index(candidate_indices)
     fit_pcd = candidate_pcd
@@ -123,18 +123,18 @@ def estimate_ground_height_ransac_plane(pcd: o3d.geometry.PointCloud) -> Tuple[f
                     "main_cluster_points": int(main_indices.size)
                 })
             else:
-                lcc_info.update({"picked": False, "note": "最大簇点数偏少，跳过 LCC。"})
+                lcc_info.update({"picked": False, "note": "Skipped LCC selection because the largest cluster contained too few points."})
         else:
-            lcc_info.update({"picked": False, "note": "LCC 聚类全噪声，跳过 LCC。"})
+            lcc_info.update({"picked": False, "note": "Skipped LCC selection because all candidate points were classified as noise."})
     else:
         lcc_info.update({
             "picked": False,
-            "note": "候选点太少，跳过 LCC。",
+            "note": "Skipped LCC selection because there were too few candidate points.",
             "candidate_points": int(len(candidate_pcd.points))
         })
 
     if len(fit_pcd.points) < 200:
-        raise RuntimeError("用于地面平面拟合的点数过少（<200），请放宽候选或 LCC 参数。")
+        raise RuntimeError('Ground plane fitting requires at least 200 points. Relax the candidate selection or LCC settings.')
 
     reset_random_seed()
     plane_model, inliers = fit_pcd.segment_plane(
@@ -147,13 +147,13 @@ def estimate_ground_height_ransac_plane(pcd: o3d.geometry.PointCloud) -> Tuple[f
 
     if inlier_ratio < min_inlier_ratio:
         raise RuntimeError(
-            f"地面 RANSAC 内点比例过低：{inlier_ratio:.3f} < {min_inlier_ratio:.2f}。\n"
-            "建议增大 candidate_margin、放宽 lcc_eps 或 plane_dist_thresh。"
+            f"The RANSAC ground plane inlier ratio is too low: {inlier_ratio:.3f} < {min_inlier_ratio:.2f}.\n"
+            "Increase candidate_margin, lcc_eps, or plane_dist_thresh."
         )
     if tilt_deg > max_valid_tilt_deg:
         raise RuntimeError(
-            f"拟合地面平面的倾角异常：{tilt_deg:.2f}° > {max_valid_tilt_deg:.2f}°。\n"
-            "当前结果可能拟合到了建筑立面，请调整地面候选点或聚类参数。"
+            f"The fitted ground plane tilt exceeds the limit: {tilt_deg:.2f}\u00b0 > {max_valid_tilt_deg:.2f}\u00b0.\n"
+            "The fit may have captured a building facade. Adjust the ground candidate selection or clustering settings."
         )
 
     ground_pcd = fit_pcd.select_by_index(inliers)
@@ -221,9 +221,9 @@ def calibrate_point_cloud_model(points: np.ndarray) -> Tuple[np.ndarray, Dict[st
     reset_random_seed()
     points = np.asarray(points, dtype=np.float64)
     if points.ndim != 2 or points.shape[1] != 3:
-        raise ValueError(f"points 必须是 N x 3 数组，当前形状为：{points.shape}")
+        raise ValueError(f'points must be an N x 3 array. Got shape {points.shape}.')
     if points.shape[0] == 0:
-        raise RuntimeError("未读取到有效点，无法进行点云模型校正。")
+        raise RuntimeError('Point cloud calibration requires at least one valid input point.')
 
     voxel_size = 0.10
     remove_outliers = True
@@ -241,7 +241,7 @@ def calibrate_point_cloud_model(points: np.ndarray) -> Tuple[np.ndarray, Dict[st
     calibration_points = sort_xyz_lexicographically(np.asarray(calibration_pcd.points, dtype=np.float64))
     calibration_pcd = make_o3d_pcd_from_xyz(calibration_points)
     if len(calibration_pcd.points) < 2000:
-        raise RuntimeError("校正预处理后点数过少，建议减小 voxel_size 或关闭去离群。")
+        raise RuntimeError('Too few points remain after calibration preprocessing. Reduce voxel_size or disable outlier removal.')
 
     raw_ground_z, raw_ground_info, raw_ground_pcd = estimate_ground_height_ransac_plane(calibration_pcd)
     overall_tilt_deg = float(raw_ground_info["tilt_deg"])
@@ -255,7 +255,7 @@ def calibrate_point_cloud_model(points: np.ndarray) -> Tuple[np.ndarray, Dict[st
         )
         ground_z_output = float(calibration_info["ground_z_after"])
         ground_plane_output = [0.0, 0.0, 1.0, -ground_z_output]
-        decision = f"整体倾斜角度 {overall_tilt_deg:.6f}° 大于 {tilt_threshold_deg:.2f}°，执行竖直方向校正。"
+        decision = f"Applied vertical calibration because the overall tilt of {overall_tilt_deg:.6f}\u00b0 exceeds {tilt_threshold_deg:.2f}\u00b0."
     else:
         output_points = points.copy()
         ground_z_output = float(raw_ground_z)
@@ -270,7 +270,7 @@ def calibrate_point_cloud_model(points: np.ndarray) -> Tuple[np.ndarray, Dict[st
             "z_shift": 0.0,
             "preserve_ground_z": True
         }
-        decision = f"整体倾斜角度 {overall_tilt_deg:.6f}° 小于或等于 {tilt_threshold_deg:.2f}°，不执行竖直方向校正。"
+        decision = f"Skipped vertical calibration because the overall tilt of {overall_tilt_deg:.6f}\u00b0 is at or below {tilt_threshold_deg:.2f}\u00b0."
 
     calibration_info.update({
         "ground_z": ground_z_output,
@@ -301,9 +301,9 @@ def run_las_building_calibration(input_las_path: str, output_dir: str):
     input_las_path = os.path.abspath(os.fspath(input_las_path))
     output_dir = os.path.abspath(os.fspath(output_dir))
     if not os.path.isfile(input_las_path):
-        raise FileNotFoundError(f"输入 LAS 文件不存在：{input_las_path}")
+        raise FileNotFoundError(f'Input LAS file not found: {input_las_path}')
     if os.path.splitext(input_las_path)[1].lower() != ".las":
-        raise ValueError("输入文件必须是 LAS 文件。")
+        raise ValueError('The input must be a LAS file.')
     os.makedirs(output_dir, exist_ok=True)
 
     las = laspy.read(input_las_path)
@@ -336,6 +336,6 @@ def run_las_building_calibration(input_las_path: str, output_dir: str):
     with open(calibration_info_path, "w", encoding="utf-8") as file:
         json.dump(calibration_info, file, ensure_ascii=False, indent=2)
 
-    print(f"校正输出 LAS：{output_las_path}")
-    print(f"校正信息 JSON：{calibration_info_path}")
+    print(f'Calibrated LAS: {output_las_path}')
+    print(f'Calibration metadata JSON: {calibration_info_path}')
     return las, calibrated_points, calibration_info

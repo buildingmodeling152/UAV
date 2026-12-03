@@ -16,7 +16,7 @@ PROJECT_DIR = CURRENT_DIR.parent
 def positive_int(value):
     number = int(value)
     if number <= 0:
-        raise argparse.ArgumentTypeError('并行数量必须是正整数')
+        raise argparse.ArgumentTypeError('The worker count must be a positive integer.')
     return number
 
 
@@ -30,11 +30,11 @@ def process_las(input_las, output_dir, refresh_geometry=False):
     with (output_dir / 'point_cloud_processing.log').open('a', encoding='utf-8', buffering=1) as log:
         with redirect_stdout(log), redirect_stderr(log):
             try:
-                print(f'输入：{input_las}')
+                print(f'Input: {input_las}')
                 calibrated = output_dir / 'model_calibration.las'
                 las = points = None
                 if calibrated.is_file() and (output_dir / 'model_calibration_info.json').is_file():
-                    print(f'[跳过] 已有 {calibrated.name}')
+                    print(f'[Skip] Found existing {calibrated.name}')
                 else:
                     from src.building_calibration import run_las_building_calibration
                     las, points, _ = run_las_building_calibration(
@@ -51,7 +51,7 @@ def process_las(input_las, output_dir, refresh_geometry=False):
                         from src.delete_trees import is_tree_deletion_current
                         current = is_tree_deletion_current(output_dir)
                     if current:
-                        print(f'[跳过] 已有 {name}')
+                        print(f'[Skip] Found existing {name}')
                         las = points = None
                     else:
                         run = getattr(importlib.import_module('src.'+module_name), function_name)
@@ -75,7 +75,7 @@ def process_las(input_las, output_dir, refresh_geometry=False):
                     story_changed = previous_story != story_file.stat().st_mtime_ns
                     information = output_dir / 'building_story_information.json'
                     if information.is_file() and not (refresh_geometry or story_changed):
-                        print(f'[跳过] 已有 {information.name}')
+                        print(f'[Skip] Found existing {information.name}')
                     else:
                         from src.generate_story_information import generate_story_information
                         information = generate_story_information(story_file, cap_data=cap_data,
@@ -83,9 +83,9 @@ def process_las(input_las, output_dir, refresh_geometry=False):
                     del cap_data
                     from src.generate_building_json import prepare_building_json
                     prepare_building_json(information)
-                print('处理完成。')
+                print('Processing complete.')
                 elapsed_seconds = perf_counter() - started_at
-                print(f'总体运行时间：{elapsed_seconds:.2f} 秒')
+                print(f'Total runtime: {elapsed_seconds:.2f} seconds')
             except Exception:
                 traceback.print_exc()
                 raise
@@ -93,17 +93,17 @@ def process_las(input_las, output_dir, refresh_geometry=False):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description='从 LAS 点云重建建筑楼层并生成 building.json')
+    parser = argparse.ArgumentParser(description='Reconstruct building stories from LAS point clouds and generate building.json')
     parser.add_argument('--workers', '-j', type=positive_int, default=1,
-                        help='同时处理的 LAS 文件数量，默认 1')
+                        help='Number of LAS files to process concurrently (default: 1)')
     parser.add_argument('--input', type=Path, default=CURRENT_DIR / 'input',
-                        help='LAS 文件或目录，默认 example/input；目录只扫描第一层')
+                        help='LAS file or directory (default: example/input). Subdirectories are skipped.')
     parser.add_argument('--output', type=Path, default=CURRENT_DIR / 'output',
-                        help='输出根目录，默认 example/output；每个文件保存到同名子目录')
+                        help='Output root (default: example/output). Each input gets a subdirectory named after its filename stem.')
     parser.add_argument('--refresh-geometry', action='store_true',
-                        help='重新简化已有楼层轮廓并更新 building.json')
+                        help='Simplify the existing story outlines again and update building.json')
     parser.add_argument('--config', type=Path, default=PROJECT_DIR / 'config' / 'buildings.json',
-                        help='建筑信息配置 JSON')
+                        help='Building configuration JSON file')
     args = parser.parse_args(argv)
     source = args.input.resolve()
     if source.is_file() and source.suffix.lower() == '.las':
@@ -112,25 +112,25 @@ def main(argv=None):
         inputs = sorted((p for p in source.iterdir() if p.is_file() and p.suffix.lower() == '.las'),
                         key=lambda p: p.name.lower())
     else:
-        parser.error(f'输入必须是 LAS 文件或目录：{source}')
+        parser.error(f'Input must be a LAS file or directory: {source}')
     if not inputs:
-        parser.error(f'输入目录没有 LAS 文件：{source}')
+        parser.error(f'No LAS files found in the input directory: {source}')
     os.environ['UAV_BUILDINGS_CONFIG'] = str(args.config.resolve())
     sys.path.insert(0, str(PROJECT_DIR))
     from src.building_config import read_buildings_information
     definitions = read_buildings_information()
     missing = [p.name for p in inputs if p.name.casefold() not in definitions]
     if missing:
-        parser.error(f'建筑配置缺少输入文件：{missing}')
+        parser.error(f'Building configuration has no entries for these input files: {missing}')
     output_root = args.output.resolve()
     for path in inputs:
         target = output_root / path.stem
         if path in {target / 'model_calibration.las', target / 'building_delete_trees.las', target / 'model_large_cluster.las',
                     target / 'building_reconstruction.las', target / 'building_story.las'}:
-            parser.error(f'输出会覆盖输入文件，请指定其他 --output：{path}')
+            parser.error(f'Output would overwrite the input file: {path}. Specify a different --output directory.')
     workers = min(args.workers, len(inputs))
-    print(f'共 {len(inputs)} 个 LAS 文件，并行数量：{workers}', flush=True)
-    print(f'输出根目录：{output_root}', flush=True)
+    print(f'Processing {len(inputs)} LAS file(s) with {workers} worker(s).', flush=True)
+    print(f'Output root: {output_root}', flush=True)
     failures = 0
     with ProcessPoolExecutor(max_workers=workers,
                              mp_context=multiprocessing.get_context('spawn')) as executor:
@@ -140,12 +140,12 @@ def main(argv=None):
             path = futures[future]
             try:
                 result = future.result()
-                print(f'[完成] {path.name} → {result}', flush=True)
+                print(f'[Done] {path.name} -> {result}', flush=True)
             except Exception as error:
                 failures += 1
-                print(f'[失败] {path.name}：{error}', flush=True)
-                print(f"  日志：{output_root / path.stem / 'point_cloud_processing.log'}", flush=True)
-    print(f'处理结束：成功 {len(inputs) - failures}，失败 {failures}。', flush=True)
+                print(f'[Failed] {path.name}: {error}', flush=True)
+                print(f"  Log: {output_root / path.stem / 'point_cloud_processing.log'}", flush=True)
+    print(f'Processing complete. Succeeded: {len(inputs) - failures}. Failed: {failures}.', flush=True)
     return 1 if failures else 0
 
 

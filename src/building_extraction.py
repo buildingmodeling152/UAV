@@ -9,16 +9,12 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
-EXTRACTION_VERSION = 'directional-local-ground-calibration-input-v5'
-
-
 def is_building_extraction_current(output_dir):
     try:
         with open(os.path.join(output_dir, 'model_large_cluster_info.json'), encoding='utf-8') as file:
             info = json.load(file)
         source = os.stat(os.path.join(output_dir, 'model_calibration.las'))
         return (os.path.isfile(os.path.join(output_dir, 'model_large_cluster.las'))
-                and info['version'] == EXTRACTION_VERSION
                 and info['source'] == [source.st_size, source.st_mtime_ns])
     except (OSError, ValueError, KeyError):
         return False
@@ -111,10 +107,10 @@ def remove_local_ground_points(points, grid_size=0.5, height_threshold=0.30):
         enough_support = np.isfinite(distance[:, 2])
         reference[missing[enough_support]] = neighbor_z[enough_support].min(axis=1)
     ground_mask = points[:, 2] <= reference[inverse] + height_threshold
-    print(f"局部地面网格: {grid_size:.2f} m，实测地面格: {ground.sum()}，"
-          f"邻域补估格: {np.isfinite(reference).sum() - ground.sum()}，"
-          f"无参考格: {np.isnan(reference).sum()}")
-    print(f"局部地面及其上方 {height_threshold:.2f} m 内删除点数量: {ground_mask.sum()}")
+    print(f"Local ground grid spacing: {grid_size:.2f} m. Cells with measured ground: {ground.sum()}. "
+          f"Cells estimated from neighbors: {np.isfinite(reference).sum() - ground.sum()}. "
+          f"Cells without a ground reference: {np.isnan(reference).sum()}.")
+    print(f"Points removed at or within {height_threshold:.2f} m above the local ground: {ground_mask.sum()}")
     return ~ground_mask
 
 
@@ -122,7 +118,7 @@ def voxelize_points(points, voxel_size):
     voxel_indices_all = np.floor(points / voxel_size).astype(np.int64)
     voxel_indices, inverse_indices = np.unique(voxel_indices_all, axis=0, return_inverse=True)
     voxel_centers = (voxel_indices.astype(np.float64) + 0.5) * voxel_size
-    print(f"体素数量: {len(voxel_centers)}")
+    print(f'Voxel count: {len(voxel_centers)}')
     return voxel_centers, inverse_indices
 
 
@@ -130,19 +126,19 @@ def dbscan_cluster(points, eps, min_samples, n_jobs=-1):
     clustering = DBSCAN(eps=eps, min_samples=min_samples, n_jobs=n_jobs).fit(points)
     labels = clustering.labels_
     cluster_ids = np.unique(labels[labels >= 0])
-    print(f"聚类数量: {len(cluster_ids)}")
-    print(f"噪声体素数量: {np.sum(labels == -1)}")
+    print(f'Cluster count: {len(cluster_ids)}')
+    print(f'Noise voxel count: {np.sum(labels == -1)}')
     return labels
 
 
 def find_largest_cluster_label(labels):
     valid_labels = labels[labels >= 0]
     if len(valid_labels) == 0:
-        raise RuntimeError("DBSCAN 没有得到有效聚类。请增大 DBSCAN_EPS 或减小 DBSCAN_MIN_SAMPLES。")
+        raise RuntimeError('DBSCAN found no valid clusters. Increase dbscan_eps or decrease dbscan_min_samples.')
     cluster_ids, counts = np.unique(valid_labels, return_counts=True)
     largest_label = cluster_ids[np.argmax(counts)]
-    print(f"最大聚类编号: {largest_label}")
-    print(f"最大聚类体素数: {np.max(counts)}")
+    print(f'Largest cluster label: {largest_label}')
+    print(f'Voxels in the largest cluster: {np.max(counts)}')
     return largest_label
 
 
@@ -181,10 +177,10 @@ def extract_building_points(points, ground_plane=None, n_jobs=-1):
 
     points = np.asarray(points, dtype=np.float64)
     if points.ndim != 2 or points.shape[1] != 3 or len(points) == 0:
-        raise ValueError("points 必须是非空 N×3 数组。")
+        raise ValueError('points must be a nonempty N x 3 array.')
     non_ground_mask = remove_local_ground_points(points)
     if not np.any(non_ground_mask):
-        raise RuntimeError("局部地面过滤后没有剩余点，请检查局部地面参数。")
+        raise RuntimeError('No points remain after local ground filtering. Check the local ground filter settings.')
 
     points_local, _ = normalize_points(points)
     non_ground_indices = np.where(non_ground_mask)[0]
@@ -198,12 +194,12 @@ def extract_building_points(points, ground_plane=None, n_jobs=-1):
     keep_mask = np.zeros(len(points), dtype=bool)
     keep_mask[non_ground_indices] = voxel_keep_mask[inverse_indices]
     if not np.any(keep_mask):
-        raise RuntimeError("最终建筑点云为空，请检查 DBSCAN、局部地面和投影参数。")
+        raise RuntimeError('The extracted building point cloud is empty. Check the DBSCAN, local ground, and projection settings.')
 
-    print(f"最大建筑聚类体素数: {np.sum(voxel_labels == largest_label)}")
-    print(f"投影填孔及闭运算后保留体素数: {np.sum(voxel_keep_mask)}")
-    print(f"最终保留建筑点数: {np.sum(keep_mask)}")
-    print(f"最终删除点数: {len(keep_mask) - np.sum(keep_mask)}")
+    print(f'Voxels in the largest building cluster: {np.sum(voxel_labels == largest_label)}')
+    print(f'Voxels retained after projection hole filling and morphological closing: {np.sum(voxel_keep_mask)}')
+    print(f'Building points retained: {np.sum(keep_mask)}')
+    print(f'Points removed: {len(keep_mask) - np.sum(keep_mask)}')
     return points[keep_mask].copy(), keep_mask
 
 
@@ -220,7 +216,6 @@ def run_las_building_extraction(las, points, calibration_info=None, output_dir=N
     source_path = os.path.join(output_dir, 'model_calibration.las')
     source = os.stat(source_path) if os.path.isfile(source_path) else None
     with open(os.path.join(output_dir, 'model_large_cluster_info.json'), 'w', encoding='utf-8') as file:
-        json.dump({'version': EXTRACTION_VERSION,
-                   'source': [source.st_size, source.st_mtime_ns] if source else None}, file)
-    print(f"建筑主体 LAS：{output_las_path}")
+        json.dump({'source': [source.st_size, source.st_mtime_ns] if source else None}, file)
+    print(f'Extracted building LAS: {output_las_path}')
     return building_las, building_points, keep_mask

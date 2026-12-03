@@ -147,7 +147,7 @@ def _tree_voxels(points, green_fraction, n_jobs):
         attached = np.zeros(count, dtype=bool)
         attached[labels[confirmed[eligible]]] = True
         confirmed[eligible] = attached[labels]
-    print(f'确认树木体素: {confirmed.sum()}（未启用建筑表面保护）')
+    print(f'Confirmed tree voxels: {confirmed.sum()} (building surface protection disabled)')
     return confirmed
 
 
@@ -155,7 +155,7 @@ def filter_tree_points(points, colors, n_jobs=1):
 
     points = np.asarray(points, dtype=np.float64)
     if points.ndim != 2 or points.shape[1] != 3 or not np.isfinite(points).all():
-        raise ValueError('points 必须是有限 N×3 坐标数组。')
+        raise ValueError('points must be an N x 3 array of finite coordinates.')
     keep = np.ones(len(points), dtype=bool)
     if len(points) < MIN_PCA_NEIGHBORS:
         return keep
@@ -163,9 +163,9 @@ def filter_tree_points(points, colors, n_jobs=1):
     if colors is not None:
         colors = np.asarray(colors)
         if colors.shape != points.shape or not np.isfinite(colors).all() or np.any(colors < 0):
-            raise ValueError('colors 必须是与 points 同长度的非负有限 N×3 RGB 数组。')
+            raise ValueError('colors must be an N x 3 RGB array with finite, nonnegative values and one row per point.')
         green = green_candidates(colors)
-    print(f'绿色辅助证据点: {green.sum()} / {len(points)}，几何分析覆盖全部点。')
+    print(f'Points with green color evidence: {green.sum()} of {len(points)}. Geometry analysis covers all points.')
     local = np.round(points - points.min(axis=0), 8)
     keys = np.floor(local / VOXEL_SIZE + 1e-7).astype(np.int64)
     _, inverse, count = np.unique(keys, axis=0, return_inverse=True, return_counts=True)
@@ -176,11 +176,10 @@ def filter_tree_points(points, colors, n_jobs=1):
     green_fraction = np.bincount(inverse, weights=green, minlength=len(count)) / count
     removed_voxels = _tree_voxels(centers, green_fraction, n_jobs)
     keep = ~removed_voxels[inverse]
-    print(f'删除树木点: {(~keep).sum()}，保留点: {keep.sum()}')
+    print(f'Tree points removed: {(~keep).sum()}. Points retained: {keep.sum()}.')
     return keep
 
 
-CLEANUP_VERSION = 'tree-and-fragments-v1'
 SOURCE_FILE = 'model_large_cluster.las'
 OUTPUT_FILE = 'building_delete_trees.las'
 INFO_FILE = 'building_delete_trees_info.json'
@@ -223,7 +222,7 @@ def voxel_components(points):
 def _filter_with_stats(points):
     points = np.asarray(points, dtype=np.float64)
     if points.ndim != 2 or points.shape[1] != 3 or not np.isfinite(points).all():
-        raise ValueError('points 必须是以米为单位的有限 N×3 坐标数组。')
+        raise ValueError('points must be an N x 3 array of finite coordinates in metres.')
     stats = dict(occupied_voxels=0, components=0, removed_components=0)
     if not len(points):
         return np.ones(0, dtype=bool), stats
@@ -267,7 +266,7 @@ def is_tree_deletion_current(output_dir):
     root = Path(output_dir)
     try:
         info = json.loads((root / INFO_FILE).read_text(encoding='utf-8'))
-        return (info['version'] == CLEANUP_VERSION and info['settings'] == _settings()
+        return (info['settings'] == _settings()
                 and info['source'] == _fingerprint(root / SOURCE_FILE)
                 and info['output'] == _fingerprint(root / OUTPUT_FILE))
     except (OSError, KeyError, TypeError, ValueError):
@@ -279,7 +278,7 @@ def run_delete_trees(las, points, output_dir, n_jobs=1):
     root.mkdir(parents=True, exist_ok=True)
     points = np.asarray(points, dtype=np.float64)
     if len(points) != len(las.points):
-        raise ValueError('points 必须与 LAS 点记录逐点对应。')
+        raise ValueError('points must match the LAS point records one for one.')
     dimensions = set(las.point_format.dimension_names)
     colors = None
     if {'red', 'green', 'blue'} <= dimensions:
@@ -296,7 +295,7 @@ def run_delete_trees(las, points, output_dir, n_jobs=1):
     try:
         filtered.write(temporary)
         source_file = root / SOURCE_FILE
-        info = dict(version=CLEANUP_VERSION, settings=_settings(),
+        info = dict(settings=_settings(),
                     source=_fingerprint(source_file) if source_file.is_file() else None,
                     output=_fingerprint(temporary), input_points=len(points),
                     tree_removed_points=int((~tree_keep).sum()),
@@ -308,6 +307,6 @@ def run_delete_trees(las, points, output_dir, n_jobs=1):
     finally:
         temporary.unlink(missing_ok=True)
         temporary_info.unlink(missing_ok=True)
-    print(f"删除树木 {info['tree_removed_points']} 点、独立碎片 {info['fragment_removed_points']} 点"
+    print(f"Removed {info['tree_removed_points']} tree points and {info['fragment_removed_points']} isolated fragment points"
           f" → {root / OUTPUT_FILE}")
     return filtered, points[keep], keep

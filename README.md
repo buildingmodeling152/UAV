@@ -13,14 +13,19 @@ The default configuration describes `yunzailou.las` as a six-story `SmallOffice`
 
 ## Installation
 
-Python 3.12 is recommended. Run from the repository root:
+Install Python 3.12, then run the setup script from the repository root. It creates or reuses `.venv` and installs the pinned dependencies from `requirements.txt`.
+
+**Windows**
 
 ```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+python setup.py
 ```
 
-On Linux or macOS, use `.venv/bin/python` instead of `.venv\Scripts\python.exe`.
+**Linux or macOS**
+
+```sh
+python3.12 setup.py
+```
 
 ## Run
 
@@ -30,6 +35,8 @@ Create the input directory, place a LAS file named `yunzailou.las` there, then r
 New-Item -ItemType Directory -Force example\input
 .\.venv\Scripts\python.exe example\building_reconstruction.py --input example\input\yunzailou.las --workers 1
 ```
+
+On Linux or macOS, use `.venv/bin/python` in place of `.\.venv\Scripts\python.exe` and use forward slashes in the paths.
 
 The results are written to `example/output/yunzailou/`. To process several configured LAS files in one directory, pass that directory with `--input` and set `--workers` to the number of buildings to process in parallel. The pipeline reuses completed stages. `--refresh-geometry` regenerates the simplified story geometry and `building.json` from available intermediate outputs.
 
@@ -54,7 +61,3 @@ The pipeline estimates and aligns the ground plane, removes local ground points,
 ## Reproducibility and scope
 
 Model accuracy depends on point-cloud quality, building complexity, the configured story count, and the geometric thresholds in the source code. The resulting `building.json` is an input description; it is not an annual energy simulation result. Source code is distributed under the MIT License. Users are responsible for the rights to any LAS data they supply.
-
-## 使用说明
-
-安装 `requirements.txt` 中的依赖后，把 `yunzailou.las` 放进 `example/input/`，执行上面的命令。结果位于 `example/output/yunzailou/`。公开仓库不包含大型点云；更换点云时，先在 `config/buildings.json` 中配置 LAS 文件名、楼层数和建筑类型。多栋建筑可用 `--workers` 指定并行数量。此仓库只完成建筑几何重建和 JSON 导出，不执行能耗或光伏模拟。

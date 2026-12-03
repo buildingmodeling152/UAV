@@ -14,12 +14,12 @@ from .building_config import get_building_information, load_building_example, up
 
 def convert_stories(data, building_information):
     if data.get('units') != 'm':
-        raise ValueError('楼层信息单位必须为 m。')
+        raise ValueError('Story information must use metres (m).')
     floors = data['stories']
     if not floors or len(floors) != data['story_count']:
-        raise ValueError('楼层数量与楼层列表不一致。')
+        raise ValueError('The story count does not match the story list.')
     if data['story_count'] != building_information['story_number']:
-        raise ValueError('重建楼层数量与配置的 story_number 不一致。')
+        raise ValueError('The reconstructed story count does not match the configured story_number.')
     building_type = building_information['building_type']
     model = copy.deepcopy(load_building_example(building_type))
     template = copy.deepcopy(model['stories'][0])
@@ -36,7 +36,7 @@ def convert_stories(data, building_information):
                 not all(math.isfinite(z) for z in (low, high, height)) or
                 height <= 0 or low < previous_top - 1e-6 or
                 not math.isclose(high - low, height, rel_tol=0, abs_tol=1e-6)):
-            raise ValueError(f'楼层 {number} 的编号或高度无效。')
+            raise ValueError(f'Invalid ID or height for story {number}.')
         seen.add(number)
         previous_top = high
         groups = {}
@@ -46,21 +46,21 @@ def convert_stories(data, building_information):
             top = float(shell.get('top_z_m', high))
             if (not all(math.isfinite(z) for z in (bottom, top)) or
                     bottom < low - 1e-6 or top > high + 1e-6 or top <= bottom):
-                raise ValueError(f'楼层 {number} 的壳体高度无效。')
+                raise ValueError(f'Invalid shell height in story {number}.')
             geometry = shape(shell['footprint'])
             if geometry.geom_type not in ('Polygon', 'MultiPolygon') or geometry.is_empty or not geometry.is_valid:
-                raise ValueError(f'楼层 {number} 的轮廓无效。')
+                raise ValueError(f'Invalid footprint in story {number}.')
             for other_low, other_high, other in occupied:
                 if (min(top, other_high) - max(bottom, other_low) > 1e-6 and
                         geometry.intersection(other).area > 1e-7):
-                    raise ValueError(f'楼层 {number} 的壳体重叠。')
+                    raise ValueError(f'Story {number} contains overlapping shells.')
             occupied.append((bottom, top, geometry))
             for poly in geometry.geoms if geometry.geom_type == 'MultiPolygon' else [geometry]:
                 if poly.interiors:
-                    raise ValueError(f'楼层 {number} 含内环。')
+                    raise ValueError(f'Story {number} contains a footprint with an interior ring.')
                 groups.setdefault((bottom, top), []).append(poly)
         if not groups:
-            raise ValueError(f'楼层 {number} 没有轮廓。')
+            raise ValueError(f'Story {number} has no footprint.')
         for part, ((bottom, top), polygons) in enumerate(sorted(groups.items()), 1):
             story = None
             for poly in polygons:
@@ -101,7 +101,7 @@ def prepare_building_json(source):
     root = source.parent
     information = get_building_information(root.name + '.las')
     if information is None:
-        raise ValueError(f'建筑配置缺少 {root.name}.las。')
+        raise ValueError(f'Building configuration has no entry for {root.name}.las.')
     model = convert_stories(json.loads(source.read_text(encoding='utf-8-sig')), information)
     target = root / 'building.json'
     payload = (json.dumps(model, ensure_ascii=False, indent=2, allow_nan=False) + '\n').encode('utf-8')
@@ -110,7 +110,7 @@ def prepare_building_json(source):
             staged = Path(work) / target.name
             staged.write_bytes(payload)
             os.replace(staged, target)
-        print(f'已生成 {target}')
+        print(f'Generated {target}')
     else:
-        print(f'[跳过] 已有 {target.name}')
+        print(f'[Skip] Found existing {target.name}')
     return target

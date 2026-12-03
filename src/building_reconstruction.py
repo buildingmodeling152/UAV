@@ -24,11 +24,7 @@ else:
     from rectangle_footprint import fit_projection
 
 
-VERSION = 'half-metre-closed-shells-v20'
-
-
 ROOFTOP_FRAGMENT_RULE = {
-    'version': 2,
     'max_total_area_ratio': 0.20,
     'max_contour_area_ratio': 0.05,
     'min_significant_area_m2': 50.0,
@@ -62,12 +58,14 @@ def is_building_reconstruction_current(output_dir):
     root = Path(output_dir)
     try:
         info = json.loads((root / METADATA).read_text(encoding='utf-8'))
-        if not (info['version'] == VERSION and info['sources'] == _sources(root)
+        if not (info['sources'] == _sources(root)
                 and info['output'] == _stamp(root / OUTPUT)):
             return False
         if 'rooftop_fragment_rule' in info:
-            return info['rooftop_fragment_rule'] == ROOFTOP_FRAGMENT_RULE
-
+            rule = info['rooftop_fragment_rule']
+            return isinstance(rule, dict) and all(
+                rule.get(key) == value for key, value in ROOFTOP_FRAGMENT_RULE.items()
+            )
 
         layers = info['layers']
         geometries = [shapely.geometry.shape(row['footprint_grid'])
@@ -82,7 +80,7 @@ def is_building_reconstruction_current(output_dir):
 def _segment_edges(ground, top):
 
     if not np.isfinite([ground, top]).all() or top <= ground:
-        raise ValueError('无法确定有效的建筑标高范围。')
+        raise ValueError('Could not determine a valid building elevation range.')
     cuts = ground + np.arange(math.ceil((top-ground) / SEGMENT_HEIGHT_M)) * SEGMENT_HEIGHT_M
     edges = np.r_[ground, cuts[1:][cuts[1:] < top - 1e-8], top]
     return edges
@@ -119,7 +117,7 @@ def _unique_samples(xy, flags):
 
 def _colored_shell(geometry, xy_origin, z_min, z_max, include_bottom, spacing, upper):
     if z_max <= z_min or spacing <= 0:
-        raise ValueError('壳层高度与采样间距须为正。')
+        raise ValueError('Shell height and sampling spacing must both be positive.')
     if geometry.is_empty:
         return
     xy, corner = _boundary_samples(geometry)
@@ -175,7 +173,7 @@ def _remove_narrow_voxel_regions(poly):
     if nx <= 0 or ny <= 0:
         return Polygon()
     if nx*ny > 8_000_000:
-        raise ValueError('窄区筛选的 0.1 米体素网格超过 800 万格。')
+        raise ValueError('The 0.1 m voxel grid for narrow-region filtering exceeds 8 million cells.')
     inside = np.zeros((nx, ny), dtype=bool)
     core = np.zeros_like(inside)
     radius_m = MAX_PROTRUSION_WIDTH_M/2
@@ -204,15 +202,15 @@ def _remove_narrow_regions(poly):
     try:
         core = poly.buffer(-radius, join_style='mitre')
         if not core.is_valid or not np.isfinite(shapely.get_coordinates(core)).all():
-            raise ValueError('buffer 腐蚀返回无效几何。')
+            raise ValueError('Buffer erosion returned invalid geometry.')
         if core.is_empty:
             return Polygon()
         opened = core.buffer(radius, join_style='mitre').intersection(poly)
         if not opened.is_valid or not np.isfinite(shapely.get_coordinates(opened)).all():
-            raise ValueError('buffer 膨胀返回无效几何。')
+            raise ValueError('Buffer dilation returned invalid geometry.')
         return opened
     except (shapely.errors.GEOSException, ValueError, FloatingPointError, OverflowError) as error:
-        print(f'[窄区筛选回退] 当前轮廓 buffer 失败，改用体素距离：{error}')
+        print(f'[Narrow-region filter] Buffer operation failed. Falling back to voxel distances: {error}')
         return _remove_narrow_voxel_regions(poly)
 
 
@@ -297,11 +295,11 @@ def _filter_rooftop_fragments(geometries, cuts, rule, log=True):
                   removed_shell_volume_m3=float(sum(geometries[i].area * SPACING**2
                                                     * (cuts[i+1]-cuts[i]) for i in removed)))
     if log:
-        print(f'[屋顶碎片过滤] 移除标高 {cuts[first]:.3f}-{cuts[last+1]:.3f} m 的 '
-              f'{len(removed)} 个高度段；各轮廓不超过主体面积的 '
-              f'{rule["max_contour_area_ratio"]:.0%}，各段总面积不超过 '
-              f'{rule["max_total_area_ratio"]:.0%}，有效轮廓最长仅持续 {persistence:.3f} m。'
-              '下方轮廓保持原样。')
+        print(f'[Rooftop fragment filter] Removed layers between {cuts[first]:.3f} and {cuts[last+1]:.3f} m. '
+              f'Layers removed: {len(removed)}. Each footprint covered at most '
+              f'{rule["max_contour_area_ratio"]:.0%} of the main building area. Each layer covered at most '
+              f'{rule["max_total_area_ratio"]:.0%} of that area. The longest footprint persisted for only {persistence:.3f} m. '
+              'Kept the footprints below the removed layers.')
     return filtered, report
 
 
@@ -317,7 +315,7 @@ def _write_shells(path, points, source_header, cuts, rooftop_fragment_rule=ROOFT
     shape = tuple(int(x) for x in np.floor((xy.max(axis=0)-origin) / SPACING + 1e-7) + 1)
     del xy
     if math.prod(shape) > 8_000_000:
-        raise ValueError('0.1 米投影超过 800 万格，请检查坐标单位或裁剪到单栋建筑。')
+        raise ValueError('The 0.1 m projection grid exceeds 8 million cells. Check the coordinate units or crop the input to one building.')
     header = laspy.LasHeader(point_format=2, version='1.4')
     header.scales = np.full(3, .001)
     header.offsets = np.r_[origin, cuts[0]]
@@ -331,8 +329,8 @@ def _write_shells(path, points, source_header, cuts, rooftop_fragment_rule=ROOFT
         cells = np.floor((batch[:, :2]-origin) / SPACING + 1e-7).astype(np.int64)
         np.add.at(global_hits, (cells[:, 0], cells[:, 1]), 1)
     valid_xy = global_hits >= MIN_PROJECTION_HITS
-    print(f'[整体投影筛选] XY 网格 {np.count_nonzero(global_hits)} 个，'
-          f'保留累计次数至少 {MIN_PROJECTION_HITS} 的网格 {np.count_nonzero(valid_xy)} 个。')
+    print(f'[Global projection filter] Occupied XY grid cells: {np.count_nonzero(global_hits)}. '
+          f'Cells retained with at least {MIN_PROJECTION_HITS} hits: {np.count_nonzero(valid_xy)}.')
     del global_hits
     hits = np.zeros(shape, dtype=bool)
     candidates = []
@@ -392,8 +390,8 @@ def _write_shells(path, points, source_header, cuts, rooftop_fragment_rule=ROOFT
                                  unfiltered_area_m2=round(unfiltered[layer].area * SPACING**2, 2),
                                  unfiltered_contour_count=len(list(_polygon_parts(unfiltered[layer]))))
     if not any(row['shell_points'] for row in stats):
-        raise RuntimeError(f'主体点云经全模型 {MIN_PROJECTION_HITS} 次投影门槛、矩形切削及 '
-                           f'{MAX_PROTRUSION_WIDTH_M:g} 米宽度过滤后，没有可重建的轮廓。')
+        raise RuntimeError(f'No reconstructible footprint remains after applying a global minimum of {MIN_PROJECTION_HITS} hits per projected cell, rectangular trimming, and a '
+                           f'{MAX_PROTRUSION_WIDTH_M:g} m width filter.')
     return stats
 
 
@@ -413,7 +411,7 @@ def run_building_reconstruction(output_dir, las=None, source_data=None):
     calibration = json.loads((root / CALIBRATION).read_text(encoding='utf-8'))
     ground = float(calibration['ground_z'])
     if not math.isfinite(ground) or calibration.get('ground_reference_coordinate_system', 'output_las') != 'output_las':
-        raise ValueError('需要校正 LAS 坐标系中的有效 ground_z。')
+        raise ValueError('A valid ground_z in the calibrated LAS coordinate system is required.')
     if las is None:
         las = laspy.read(root / SOURCE)
     if source_data is not None:
@@ -423,7 +421,7 @@ def run_building_reconstruction(output_dir, las=None, source_data=None):
     original_header = las.header
     del las
     if not len(points) or not np.isfinite(points).all():
-        raise ValueError('building_delete_trees.las 没有可用的有限坐标。')
+        raise ValueError('building_delete_trees.las contains no usable finite coordinates.')
     input_count = len(points)
     points = _main_component(points)
     cuts = _segment_edges(ground, float(points[:, 2].max()))
@@ -433,8 +431,8 @@ def run_building_reconstruction(output_dir, las=None, source_data=None):
         layers = _write_shells(tmp / OUTPUT, points, original_header, cuts,
                                ROOFTOP_FRAGMENT_RULE, rooftop_report)
         if _sources(root) != sources:
-            raise RuntimeError('重建期间上游输入已变化，请重试。')
-        info = dict(version=VERSION, spacing_m=SPACING, sources=sources, output=_stamp(tmp / OUTPUT),
+            raise RuntimeError('Upstream inputs changed during reconstruction. Run reconstruction again.')
+        info = dict(spacing_m=SPACING, sources=sources, output=_stamp(tmp / OUTPUT),
                     disconnected_points_removed=input_count - len(points), min_projection_hits=MIN_PROJECTION_HITS,
                     projection_filter_scope='global_once',
                     max_protrusion_width_m=MAX_PROTRUSION_WIDTH_M,
@@ -450,12 +448,12 @@ def run_building_reconstruction(output_dir, las=None, source_data=None):
                                     encoding='utf-8')
         os.replace(tmp / OUTPUT, target)
         os.replace(tmp / METADATA, root / METADATA)
-    print(f"共 {len(layers)} 个高度段，{sum(s['contour_count'] > 0 for s in layers)} 段形成轮廓，"
-          f"输出 {sum(s['shell_points'] for s in layers)} 个壳体点 → {target}")
+    print(f"Height segments: {len(layers)}. Segments with footprints: {sum(s['contour_count'] > 0 for s in layers)}. "
+          f"Shell points written: {sum(s['shell_points'] for s in layers)}. Output: {target}")
     return target
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('output_dir', type=Path, help='含 building_delete_trees.las 和校正信息的输出目录')
+    parser.add_argument('output_dir', type=Path, help='Output directory containing building_delete_trees.las and calibration metadata')
     run_building_reconstruction(parser.parse_args().output_dir)
